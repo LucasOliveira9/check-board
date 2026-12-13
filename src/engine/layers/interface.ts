@@ -4,7 +4,7 @@ import {
   TEvents,
   TCanvasCoords,
   TDrawRegion,
-} from "types";
+} from "../../types";
 
 export interface ICanvasLayer {
   name: string;

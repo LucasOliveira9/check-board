@@ -1,4 +1,4 @@
-import { TEventListenerEvents, TListener } from "types";
+import { TEventListenerEvents, TListener } from "../../types";
 import { IEventEmitter } from "./interface";
 
 class EventEmitter implements IEventEmitter {

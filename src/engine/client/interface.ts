@@ -3,7 +3,7 @@ import {
   TMoveResult,
   TPieceImage,
   TPieceInternalRef,
-} from "types";
+} from "../../types";
 import { TNotation } from "../../types/square";
 
 interface BoardHandled {

@@ -1,6 +1,6 @@
 import BoardRuntime from "../boardRuntime/boardRuntime";
 import BaseLayer from "./baseLayer";
-import { TDrawRegion } from "types";
+import { TDrawRegion } from "../../types";
 
 class BoardLayer extends BaseLayer {
   constructor(boardRuntime: BoardRuntime) {

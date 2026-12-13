@@ -1,4 +1,4 @@
-import { TCanvasCoords } from "types";
+import { TCanvasCoords } from "../../types";
 import Utils from "../../utils/utils";
 
 class SpatialNode {

@@ -7,7 +7,7 @@ import {
   TPieceBoard,
   TPieceId,
   TPieceInternalRef,
-} from "types";
+} from "../../types";
 import { ICanvasLayer } from "./interface";
 import BoardRuntime from "../boardRuntime/boardRuntime";
 import SpatialIndex from "./spatialIndex";

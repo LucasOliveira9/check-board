@@ -1,3 +1,4 @@
+import { PIECE_LAYERS } from "../render/layerSets";
 import {
   TBaseCtx,
   TCanvasCoords,
@@ -6,11 +7,11 @@ import {
   TEvents,
   TPieceId,
   TSafeCtx,
-} from "types";
+} from "../../types";
 import { EVENTS } from "../../types/events";
 import BaseLayer from "./baseLayer";
 import BoardLayer from "./boardLayer";
-import BoardRuntime from "engine/boardRuntime/boardRuntime";
+import BoardRuntime from "../boardRuntime/boardRuntime";
 import UnderlayLayer from "./underlayLayer";
 import StaticPiecesLayer from "./staticPieces";
 import DynamicPiecesLayer from "./dynamicPiecesLayer";
@@ -148,13 +149,7 @@ class LayerManager {
 
     if (noRender) return;
     this.boardRuntime.renderer.pipelineRender.setNextEvent("onRender", [
-      {
-        board: false,
-        staticPieces: true,
-        overlay: true,
-        underlay: true,
-        dynamicPieces: true,
-      },
+      PIECE_LAYERS,
     ]);
   }
 

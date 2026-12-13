@@ -18,9 +18,8 @@
     "allowSyntheticDefaultImports": true,
     "esModuleInterop": true,
 
-    "baseUrl": "./src",
     "paths": {
-      "@check-board": ["index.ts"]
+      "@check-board": ["./src/index.ts"]
     }
   },
   "include": ["src"]

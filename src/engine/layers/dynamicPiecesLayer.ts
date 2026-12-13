@@ -1,6 +1,7 @@
+import { PIECE_LAYERS } from "../render/layerSets";
 import BoardRuntime from "../boardRuntime/boardRuntime";
 import BaseLayer from "./baseLayer";
-import { TDrawRegion, TEvents, TPieceId, TPieceInternalRef } from "types";
+import { TDrawRegion, TEvents, TPieceId, TPieceInternalRef } from "../../types";
 import Utils from "../../utils/utils";
 
 class DynamicPiecesLayer extends BaseLayer {
@@ -118,13 +119,7 @@ class DynamicPiecesLayer extends BaseLayer {
     }
 
     if (this.toggleCanvas.length > 0)
-      await this.boardRuntime.renderer.render({
-        board: false,
-        staticPieces: true,
-        overlay: true,
-        underlay: true,
-        dynamicPieces: true,
-      });
+      await this.boardRuntime.renderer.render(PIECE_LAYERS);
     this.toggleCanvas.length = 0;
   }
 

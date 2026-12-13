@@ -1,6 +1,6 @@
 import { useEffect, useCallback, useRef } from "react";
 import { TBoard } from "../types/board";
-import BoardRuntime from "engine/boardRuntime/boardRuntime";
+import BoardRuntime from "../engine/boardRuntime/boardRuntime";
 
 const Board: React.FC<TBoard> = ({
   boardRuntime,

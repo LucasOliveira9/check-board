@@ -9,7 +9,7 @@ import {
 } from "./events";
 import { TPieceId, TPieceImage } from "./piece";
 import { TSquare } from "./square";
-import { THoverConfig } from "types";
+import { THoverConfig } from "./draw";
 
 type TBoardInjection<T extends TBoardEventContext> = (
   ctx: TBoardEventContext,

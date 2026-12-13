@@ -1,4 +1,4 @@
-import { TDrawRegion } from "types";
+import { TDrawRegion } from "../../types";
 import BoardRuntime from "../boardRuntime/boardRuntime";
 import BaseLayer from "./baseLayer";
 

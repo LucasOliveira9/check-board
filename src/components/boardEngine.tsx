@@ -13,7 +13,7 @@ import Client from "../engine/client/client";
 import React from "react";
 import { BoardHandled } from "../engine/client/interface";
 import imperativeHandle from "../engine/client/imperativeHandle";
-import { TBoardEventContext } from "types";
+import { TBoardEventContext } from "../types";
 
 const BoardEngine = React.forwardRef<BoardHandled, TBoardProps>(
   ({ config, onMove, onUpdate }, ref) => {

@@ -1,3 +1,4 @@
+import { ALL_LAYERS, PIECE_LAYERS } from "../render/layerSets";
 import {
   TBoardRuntime,
   TDefault,
@@ -35,6 +36,14 @@ import {
 } from "../../types/draw";
 import { TSafeCtx } from "../../types/draw";
 import EventEmitter from "../../engine/eventEmitter/eventEmitter";
+
+const INITIAL_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
+
+const toSquare = (notation: TNotation): TSquare => ({
+  file: notation.charAt(0) as TFile,
+  rank: Number(notation.charAt(1)) as TRank,
+  notation,
+});
 
 class BoardRuntime<T extends TBoardEventContext = TBoardEventContext> {
   protected internalRef: Record<TPieceId, TPieceInternalRef> = {} as Record<
@@ -109,12 +118,14 @@ class BoardRuntime<T extends TBoardEventContext = TBoardEventContext> {
       args.mode === "2d" ? new Renderer2D(this) : new Renderer3D(this);
 
     this.setInactivePieces();
-    if (Utils.validateFen(args.board))
-      this.setBoard(Utils.parseFen(args.board));
-    else
-      this.setBoard(
-        Utils.parseFen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"),
+    const fenCheck = Utils.validateFen(args.board);
+    if (fenCheck.status) this.setBoard(Utils.parseFen(args.board));
+    else {
+      console.warn(
+        `[check-board] Invalid FEN "${args.board}" (${fenCheck.error}). Falling back to the initial position.`,
       );
+      this.setBoard(Utils.parseFen(INITIAL_FEN));
+    }
   }
 
   static async create(args: TBoardRuntime) {
@@ -135,13 +146,12 @@ class BoardRuntime<T extends TBoardEventContext = TBoardEventContext> {
     (this.boardEvents as any) = null;
 
     if (this.args.pieceStyle) {
-      Object.entries(this.args.pieceStyle).map(([_, val]) => {
+      Object.values(this.args.pieceStyle).forEach((val) => {
         if (val instanceof HTMLImageElement) {
           val.src = "";
           val.onload = null;
           val.onerror = null;
         }
-        (val as any) = null;
       });
     }
   }
@@ -262,7 +272,7 @@ class BoardRuntime<T extends TBoardEventContext = TBoardEventContext> {
     return this.selected ? Utils.deepFreeze(this.selected) : null;
   }
 
-  getReadonlyPiece(piece?: TPieceInternalRef, at?: TNotation) {
+  getReadonlyPiece(piece?: TPieceInternalRef) {
     return piece ? Utils.deepFreeze(piece) : null;
   }
 
@@ -296,9 +306,9 @@ class BoardRuntime<T extends TBoardEventContext = TBoardEventContext> {
     const context = this.helpers.createLazyEventContext(
       { squareSize, size, x, y },
       {
-        getPiece: () => this.getReadonlyPiece(piece ? piece : undefined),
+        getPiece: () => this.getReadonlyPiece(piece ?? undefined),
         getPiecesImage: () => this.getPieceStyle(),
-        getSquare: () => this.getReadonlySquare(square ? square : undefined),
+        getSquare: () => this.getReadonlySquare(square ?? undefined),
         getPieces: () => this.getReadonlyInternalRef(),
         getPieceHover: () => this.getPieceHover(),
         getSelected: () => this.getReadonlySelectedRef(),
@@ -333,30 +343,9 @@ class BoardRuntime<T extends TBoardEventContext = TBoardEventContext> {
               layer: TCanvasLayer;
             }[],
           ) => {
-            const layers: Record<
-              TCanvasLayer,
-              { fn: (ctx: TSafeCtx) => void; index: number }[]
-            > = {} as Record<
-              TCanvasLayer,
-              { fn: (ctx: TSafeCtx) => void; index: number }[]
-            >;
-
-            let i = 0;
-            for (const { layer, onDraw } of optsArr) {
-              if (!layers[layer]) {
-                layers[layer] = [];
-              }
-              layers[layer].push({ fn: onDraw, index: i++ });
-            }
-            const ordered = Object.values(layers)
-              .flat()
-              .sort((a, b) => a.index - b.index);
-            for (const { fn, index } of ordered) {
-              const layer = optsArr[index].layer;
-              drawFn.group(layer, (ctx, g) => {
-                g.draw(fn);
-              });
-            }
+            // Each entry is drawn and committed in call order.
+            for (const { layer, onDraw } of optsArr)
+              drawFn.group(layer, (_, g) => g.draw(onDraw));
           };
 
           drawFn.group = (
@@ -415,8 +404,7 @@ class BoardRuntime<T extends TBoardEventContext = TBoardEventContext> {
   }
 
   isActivePiece(pieceId: TPieceId) {
-    const square = this.piecesBoard.get(pieceId)?.square;
-    return square ? true : false;
+    return !!this.piecesBoard.get(pieceId)?.square;
   }
 
   setHoverConfig(config: THoverConfig) {
@@ -474,13 +462,7 @@ class BoardRuntime<T extends TBoardEventContext = TBoardEventContext> {
     this.onResize(size_);
     this.setInternalRefObj({} as Record<TPieceId, TPieceInternalRef>);
     this.renderer.getLayerManager().resetAllLayers();
-    await this.refreshCanvases({
-      board: true,
-      staticPieces: true,
-      overlay: true,
-      underlay: true,
-      dynamicPieces: true,
-    });
+    await this.refreshCanvases(ALL_LAYERS);
   }
 
   setAnimationDuration(time: number) {
@@ -489,18 +471,18 @@ class BoardRuntime<T extends TBoardEventContext = TBoardEventContext> {
   }
 
   async setBoardByFen(board: string) {
-    if (!Utils.validateFen(board).status) return;
+    const fenCheck = Utils.validateFen(board);
+    if (!fenCheck.status) {
+      console.warn(
+        `[check-board] Ignoring invalid FEN "${board}" (${fenCheck.error}).`,
+      );
+      return;
+    }
     this.setIsMoving(true);
     this.setBoard(Utils.parseFen(board));
     this.clearRedo();
     this.clearUndo();
-    await this.refreshCanvases({
-      board: false,
-      staticPieces: true,
-      overlay: true,
-      underlay: true,
-      dynamicPieces: true,
-    });
+    await this.refreshCanvases(PIECE_LAYERS);
     this.setIsMoving(false);
   }
 
@@ -592,11 +574,7 @@ class BoardRuntime<T extends TBoardEventContext = TBoardEventContext> {
       const curr = this.piecesBoard.get(id);
       if (!curr) continue;
 
-      curr.square = {
-        file: obj.to[0] as TFile,
-        rank: parseInt(obj.to[1]) as TRank,
-        notation: obj.to,
-      };
+      curr.square = toSquare(obj.to);
     }
 
     for (const inactive of moveToInactive.values()) {
@@ -605,7 +583,7 @@ class BoardRuntime<T extends TBoardEventContext = TBoardEventContext> {
       this.inactivePiecesPool[type].push(curr);
       this.activePiecesPool[type].delete(inactive);
       const piece = this.piecesBoard.get(curr);
-      piece && (piece.square = null);
+      if (piece) piece.square = null;
     }
 
     for (let i = 0; i < needCreate.length; i++) {
@@ -617,11 +595,7 @@ class BoardRuntime<T extends TBoardEventContext = TBoardEventContext> {
       const curr = this.piecesBoard.get(inactive);
       if (!curr) continue;
 
-      curr.square = {
-        file: square.charAt(0) as TFile,
-        rank: parseInt(square.charAt(1)) as TRank,
-        notation: square,
-      };
+      curr.square = toSquare(square);
     }
   }
 
@@ -671,13 +645,7 @@ class BoardRuntime<T extends TBoardEventContext = TBoardEventContext> {
       this.renderer.pipelineRender.setNextEvent(
         "onRender",
         [
-          {
-            board: false,
-            staticPieces: true,
-            overlay: true,
-            underlay: true,
-            dynamicPieces: true,
-          },
+          PIECE_LAYERS,
         ],
         resolve,
       );
@@ -712,13 +680,7 @@ class BoardRuntime<T extends TBoardEventContext = TBoardEventContext> {
 
     if (!noRender)
       this.renderer.pipelineRender.setNextEvent("onRender", [
-        {
-          board: false,
-          staticPieces: true,
-          overlay: true,
-          underlay: true,
-          dynamicPieces: true,
-        },
+        PIECE_LAYERS,
       ]);
   }
 
@@ -763,13 +725,7 @@ class BoardRuntime<T extends TBoardEventContext = TBoardEventContext> {
       }
     } else if (!noRender)
       this.renderer.pipelineRender.setNextEvent("onRender", [
-        {
-          board: false,
-          staticPieces: true,
-          overlay: true,
-          underlay: true,
-          dynamicPieces: true,
-        },
+        PIECE_LAYERS,
       ]);
   }
 
@@ -779,16 +735,10 @@ class BoardRuntime<T extends TBoardEventContext = TBoardEventContext> {
     this.setInternalRefObj({} as Record<TPieceId, TPieceInternalRef>);
     this.getCanvasLayers().clearAllRect();
     this.renderer.getLayerManager().resetAllLayers();
-    await this.refreshCanvases({
-      board: true,
-      staticPieces: true,
-      overlay: true,
-      underlay: true,
-      dynamicPieces: true,
-    });
+    await this.refreshCanvases(ALL_LAYERS);
   }
 
-  deleteIntervalRefVal(key: TPieceId) {
+  deleteInternalRefVal(key: TPieceId) {
     delete this.internalRef[key];
   }
 
@@ -809,13 +759,7 @@ class BoardRuntime<T extends TBoardEventContext = TBoardEventContext> {
       this.renderer.pipelineRender.setNextEvent(
         "onRender",
         [
-          {
-            board: true,
-            staticPieces: true,
-            overlay: true,
-            underlay: true,
-            dynamicPieces: true,
-          },
+          ALL_LAYERS,
         ],
         resolve,
       );
@@ -838,26 +782,99 @@ class BoardRuntime<T extends TBoardEventContext = TBoardEventContext> {
     this.args.pieceStyle = this.helpers.pieceHelper.getPieceImages[type];
 
     const layerManager = this.renderer.getLayerManager();
-    this.getCanvasLayers().clearAllRect({
-      board: false,
-      staticPieces: true,
-      overlay: true,
-      underlay: true,
-      dynamicPieces: true,
-    });
+    this.getCanvasLayers().clearAllRect(PIECE_LAYERS);
     layerManager.getLayer("staticPieces").redrawPieces();
     layerManager.getLayer("dynamicPieces").redrawPieces();
 
-    await this.refreshCanvases({
-      board: false,
-      staticPieces: true,
-      overlay: true,
-      underlay: true,
-      dynamicPieces: true,
-    });
+    await this.refreshCanvases(PIECE_LAYERS);
+  }
+
+  /**
+   * Checks a move sequence against the current board without mutating it.
+   * Moves are simulated in order, so multi-step results (e.g. castling as
+   * king move + rook move) are validated correctly.
+   */
+  private validateMoves(moves: TMoveResult) {
+    if (!Array.isArray(moves) || moves.length === 0) return false;
+    const isNotation = (n: unknown) =>
+      typeof n === "string" && /^[a-h][1-8]$/.test(n);
+    const occupied = new Set<string>(Object.keys(this.board));
+
+    for (const move of moves) {
+      if (!move || !isNotation(move.from) || !isNotation(move.to)) return false;
+      if (move.from === move.to) return false;
+      if (!occupied.has(move.from)) return false;
+      const captured = Array.isArray(move.captured) ? move.captured : [];
+      for (const cap of captured) {
+        if (!isNotation(cap)) return false;
+        occupied.delete(cap);
+      }
+      occupied.delete(move.from);
+      occupied.add(move.to);
+    }
+    return true;
+  }
+
+  /**
+   * Replaces `piece` (standing on `from`) by a pooled piece of `newType`
+   * placed on `to`, keeping the old piece's drawing position so it can be
+   * animated. Used for promotions and for undoing them.
+   */
+  private swapPieceType(
+    piece: TPieceBoard,
+    from: TNotation,
+    to: TNotation,
+    newType: TPiece,
+    refSquare: TSquare | null,
+  ) {
+    const newId = this.inactivePiecesPool[newType].shift();
+    if (!newId) return null;
+    const newPiece = this.piecesBoard.get(newId);
+    if (!newPiece) return null;
+
+    const newSquare = toSquare(to);
+    const squareSize = this.getSize() / 8;
+    const oldRef = this.getInternalRefVal(piece.id);
+    const ref: TPieceInternalRef = {
+      square: refSquare,
+      type: newType,
+      x: oldRef.x,
+      y: oldRef.y,
+    };
+    this.setInternalRefVal(newId, ref);
+
+    const layer = this.renderer.getLayerManager().getLayer("staticPieces");
+    const pieceCoords = layer.getCoords(piece.id);
+    const squareCoords = Utils.squareToCoords(
+      newSquare,
+      squareSize,
+      this.getIsBlackView(),
+    );
+
+    piece.square = null;
+    newPiece.square = newSquare;
+    this.piecesBoard.set(piece.id, piece);
+    this.inactivePiecesPool[piece.type].push(piece.id);
+    this.activePiecesPool[piece.type].delete(from);
+    this.activePiecesPool[newType].set(to, newPiece.id);
+    this.piecesBoard.set(newId, newPiece);
+    this.deleteInternalRefVal(piece.id);
+
+    layer.removeAll?.(piece.id);
+    const newCoords =
+      pieceCoords ??
+      (squareCoords
+        ? { ...squareCoords, w: squareSize, h: squareSize }
+        : null);
+    if (newCoords) layer.addAll?.(newId, ref, newCoords, newCoords);
+    return newPiece;
   }
 
   async updateBoardState(move: TMoveResult, delay: boolean) {
+    if (!this.validateMoves(move)) {
+      console.warn("[check-board] Ignoring invalid move:", move);
+      return false;
+    }
     const layerManager = this.renderer.getLayerManager();
     const moves = move;
     const undo: TMoveUndo = [];
@@ -870,89 +887,47 @@ class BoardRuntime<T extends TBoardEventContext = TBoardEventContext> {
         to: from,
         captured: [],
         moved: piece.type,
-        promoted: promotion ? true : false,
+        promoted: !!promotion,
       };
-      const newSquare = {
-        file: move.to.charAt(0) as TFile,
-        rank: parseInt(move.to.charAt(1)) as TRank,
-        notation: move.to,
-      };
+      const newSquare = toSquare(move.to);
 
-      //promotion
       if (promotion) {
         const newType = `${piece.type[0]}${promotion.toUpperCase()}` as TPiece;
-        const newId = this.inactivePiecesPool[newType].shift();
-        if (newId) {
-          const newPiece = this.piecesBoard.get(newId);
-          if (newPiece) {
-            const ref: TPieceInternalRef = {
-              square: delay ? piece.square : newSquare,
-              type: newType,
-              x: this.getInternalRefVal(piece.id).x,
-              y: this.getInternalRefVal(piece.id).y,
-            };
-
-            this.setInternalRefVal(newId, ref);
-
-            const layer = layerManager.getLayer("staticPieces");
-            const piece_coords = layer.getCoords(piece.id);
-            const coords = Utils.squareToCoords(
-              newSquare,
-              this.getSize() / 8,
-              this.getIsBlackView(),
-            );
-
-            piece.square = null;
-            newPiece.square = newSquare;
-            this.piecesBoard.set(piece.id, piece);
-            this.inactivePiecesPool[piece.type].push(piece.id);
-            this.activePiecesPool[piece.type].delete(move.from);
-            this.activePiecesPool[newType].set(move.to, newPiece.id);
-            this.piecesBoard.set(newId, newPiece);
-            this.deleteIntervalRefVal(piece.id);
-
-            layer.removeAll?.(piece.id);
-            const newCoords = piece_coords
-              ? piece_coords
-              : coords
-                ? {
-                    x: coords.x,
-                    y: coords.y,
-                    w: this.getSize() / 8,
-                    h: this.getSize() / 8,
-                  }
-                : null;
-            newCoords && layer.addAll?.(newId, ref, newCoords, newCoords);
-            piece = newPiece;
-          }
-        }
+        piece =
+          this.swapPieceType(
+            piece,
+            from,
+            to,
+            newType,
+            delay ? piece.square : newSquare,
+          ) ?? piece;
       }
 
       // capture
-      for (const cap of captured) {
-        const enemie = this.board[cap];
+      for (const cap of captured ?? []) {
+        const capturedPiece = this.board[cap];
 
-        if (!enemie) continue;
+        if (!capturedPiece) continue;
         undoMove.captured.push({
           square: cap,
-          type: enemie.type,
+          type: capturedPiece.type,
         });
         if (delay && this.getDefaultAnimation()) {
-          layerManager.addDelayedPieceClear(piece.id, enemie.id);
-        } else layerManager.getLayer("staticPieces").removeAll?.(enemie.id);
+          layerManager.addDelayedPieceClear(piece.id, capturedPiece.id);
+        } else layerManager.getLayer("staticPieces").removeAll?.(capturedPiece.id);
 
-        if (enemie.square) {
-          const inactive = this.activePiecesPool[enemie.type].get(
-            enemie.square.notation,
+        if (capturedPiece.square) {
+          const inactive = this.activePiecesPool[capturedPiece.type].get(
+            capturedPiece.square.notation,
           );
           this.helpers.pieceHelper.removeCache(cap);
-          this.activePiecesPool[enemie.type].delete(enemie.square.notation);
-          inactive && this.inactivePiecesPool[enemie.type].push(inactive);
+          this.activePiecesPool[capturedPiece.type].delete(capturedPiece.square.notation);
+          if (inactive) this.inactivePiecesPool[capturedPiece.type].push(inactive);
 
-          const enemie_ = this.piecesBoard.get(enemie.id);
-          enemie_ && (enemie_.square = null);
+          const capturedRef = this.piecesBoard.get(capturedPiece.id);
+          if (capturedRef) capturedRef.square = null;
         }
-        this.deleteIntervalRefVal(enemie.id);
+        this.deleteInternalRefVal(capturedPiece.id);
       }
 
       // move piece
@@ -975,78 +950,23 @@ class BoardRuntime<T extends TBoardEventContext = TBoardEventContext> {
     }
     this.undoStack.push({ undo, redo: moves });
 
-    await this.refreshCanvases({
-      board: false,
-      staticPieces: true,
-      overlay: true,
-      underlay: true,
-      dynamicPieces: true,
-    });
+    await this.refreshCanvases(PIECE_LAYERS);
+    return true;
   }
 
   async undo() {
     const toUndo = this.undoStack.pop();
     if (!toUndo) return false;
-    const layerManager = this.renderer.getLayerManager();
 
     for (const move of toUndo.undo) {
       const { from, to, moved, promoted, captured } = move;
       let piece = this.board[move.from];
 
-      const newSquare = {
-        file: move.to.charAt(0) as TFile,
-        rank: parseInt(move.to.charAt(1)) as TRank,
-        notation: move.to,
-      };
+      const newSquare = toSquare(move.to);
 
-      //promotion
       if (promoted) {
-        const newType = moved as TPiece;
-        const newId = this.inactivePiecesPool[newType].shift();
-        if (newId) {
-          const newPiece = this.piecesBoard.get(newId);
-          if (newPiece) {
-            const ref: TPieceInternalRef = {
-              square: piece.square,
-              type: newType,
-              x: this.getInternalRefVal(piece.id).x,
-              y: this.getInternalRefVal(piece.id).y,
-            };
-
-            this.setInternalRefVal(newId, ref);
-
-            const layer = layerManager.getLayer("staticPieces");
-            const piece_coords = layer.getCoords(piece.id);
-            const coords = Utils.squareToCoords(
-              newSquare,
-              this.getSize() / 8,
-              this.getIsBlackView(),
-            );
-
-            piece.square = null;
-            newPiece.square = newSquare;
-            this.piecesBoard.set(piece.id, piece);
-            this.inactivePiecesPool[piece.type].push(piece.id);
-            this.activePiecesPool[piece.type].delete(move.from);
-            this.activePiecesPool[newType].set(move.to, newPiece.id);
-            this.piecesBoard.set(newId, newPiece);
-            this.deleteIntervalRefVal(piece.id);
-
-            layer.removeAll?.(piece.id);
-            const newCoords = piece_coords
-              ? piece_coords
-              : coords
-                ? {
-                    x: coords.x,
-                    y: coords.y,
-                    w: this.getSize() / 8,
-                    h: this.getSize() / 8,
-                  }
-                : null;
-            newCoords && layer.addAll?.(newId, ref, newCoords, newCoords);
-            piece = newPiece;
-          }
-        }
+        piece =
+          this.swapPieceType(piece, from, to, moved, piece.square) ?? piece;
       }
 
       // move piece
@@ -1069,29 +989,19 @@ class BoardRuntime<T extends TBoardEventContext = TBoardEventContext> {
       for (const cap of captured) {
         const { square, type } = cap;
 
-        const enemieSquare = {
-          file: square.charAt(0) as TFile,
-          rank: parseInt(square.charAt(1)) as TRank,
-          notation: square,
-        };
-        const enemieId = this.inactivePiecesPool[type].shift();
-        if (!enemieId) continue;
-        const enemie = this.piecesBoard.get(enemieId);
-        if (!enemie) continue;
-        enemie.square = enemieSquare;
-        this.activePiecesPool[enemie.type].set(square, enemie.id);
-        this.piecesBoard.set(enemie.id, enemie);
-        this.board[square] = enemie;
+        const capturedSquare = toSquare(square);
+        const capturedId = this.inactivePiecesPool[type].shift();
+        if (!capturedId) continue;
+        const capturedPiece = this.piecesBoard.get(capturedId);
+        if (!capturedPiece) continue;
+        capturedPiece.square = capturedSquare;
+        this.activePiecesPool[capturedPiece.type].set(square, capturedPiece.id);
+        this.piecesBoard.set(capturedPiece.id, capturedPiece);
+        this.board[square] = capturedPiece;
       }
     }
     this.redoStack.push([...toUndo.redo]);
-    await this.refreshCanvases({
-      board: false,
-      staticPieces: true,
-      overlay: true,
-      underlay: true,
-      dynamicPieces: true,
-    });
+    await this.refreshCanvases(PIECE_LAYERS);
 
     return true;
   }
@@ -1099,8 +1009,7 @@ class BoardRuntime<T extends TBoardEventContext = TBoardEventContext> {
   async redo() {
     const redo = this.redoStack.pop();
     if (!redo) return false;
-    await this.updateBoardState(redo, true);
-    return true;
+    return await this.updateBoardState(redo, true);
   }
 
   clearRedo() {

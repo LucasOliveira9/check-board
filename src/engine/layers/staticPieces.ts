@@ -7,7 +7,7 @@ import {
   TPieceBoard,
   TPieceId,
   TPieceInternalRef,
-} from "types";
+} from "../../types";
 
 class StaticPiecesLayer extends BaseLayer {
   constructor(boardRuntime: BoardRuntime) {

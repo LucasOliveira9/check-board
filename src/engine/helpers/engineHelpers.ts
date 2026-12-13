@@ -1,3 +1,4 @@
+import { PIECE_LAYERS } from "../render/layerSets";
 import { TEventName, TLazyReturn, TResolvers } from "../../types/helpers";
 import BoardRuntime from "../boardRuntime/boardRuntime";
 import PieceHelpers from "./pieceHelpers";
@@ -160,13 +161,7 @@ class EngineHelpers {
               this.boardRuntime.renderer.pipelineRender.setNextEvent(
                 "onRender",
                 [
-                  {
-                    board: false,
-                    staticPieces: true,
-                    overlay: true,
-                    underlay: true,
-                    dynamicPieces: true,
-                  },
+                  PIECE_LAYERS,
                 ],
                 resolve,
               ),
@@ -175,8 +170,7 @@ class EngineHelpers {
       }
 
       if (move.status) {
-        await this.boardRuntime.updateBoardState(move.result, click);
-        return true;
+        return await this.boardRuntime.updateBoardState(move.result, click);
       } else {
         return false;
       }
@@ -189,11 +183,10 @@ class EngineHelpers {
         id,
         true,
       ]);
-      await this.boardRuntime.updateBoardState(
+      return await this.boardRuntime.updateBoardState(
         [{ from, to, captured: [to] }],
         click,
       );
-      return true;
     }
   }
 
@@ -241,13 +234,7 @@ class EngineHelpers {
       this.boardRuntime.renderer.pipelineRender.setNextEvent(
         "onRender",
         [
-          {
-            board: false,
-            staticPieces: true,
-            overlay: true,
-            underlay: true,
-            dynamicPieces: true,
-          },
+          PIECE_LAYERS,
         ],
         resolve,
       );
@@ -370,13 +357,7 @@ class EngineHelpers {
           }
 
           this.boardRuntime.renderer.pipelineRender.setNextEvent("onRender", [
-            {
-              board: false,
-              staticPieces: true,
-              overlay: true,
-              underlay: true,
-              dynamicPieces: true,
-            },
+            PIECE_LAYERS,
           ]);
         }
       }

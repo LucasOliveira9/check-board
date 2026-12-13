@@ -3,7 +3,7 @@ import { IRenderer } from "../engine/render/interface";
 import { TSquare, TFile, TRank, TNotation } from "../types/square";
 import { TDeepReadonly } from "../types/utils";
 import { TPiece, TPieceBoard, TPieceId } from "../types/piece";
-import BoardRuntime from "engine/boardRuntime/boardRuntime";
+import BoardRuntime from "../engine/boardRuntime/boardRuntime";
 
 class Utils {
   static files = "abcdefgh";
@@ -47,7 +47,7 @@ class Utils {
   ): TSquare | null => {
     let file = Math.floor(x / squareSize);
     let rank = 7 - Math.floor(y / squareSize);
-    if (file < 0 || file > 7 || rank < 0 || rank > 8) return null;
+    if (file < 0 || file > 7 || rank < 0 || rank > 7) return null;
     if (isBlackView) {
       file = 7 - Math.floor(x / squareSize);
       rank = Math.floor(y / squareSize);
@@ -61,15 +61,13 @@ class Utils {
   };
 
   static notationToSquare(notation: TNotation): TSquare | null {
-    if (notation.length !== 2) return null;
+    if (!/^[a-h][1-8]$/.test(notation)) return null;
 
-    const file = notation.charAt(0);
-    const rank = parseInt(notation.charAt(1));
-
-    if (!/^[a-h]$/.test(file)) return null;
-    else if (rank < 1 || rank > 8) return null;
-
-    return { file, rank, notation } as TSquare;
+    return {
+      file: notation.charAt(0) as TFile,
+      rank: Number(notation.charAt(1)) as TRank,
+      notation,
+    };
   }
 
   static getCanvasCoords = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -98,13 +96,16 @@ class Utils {
         (obj_ as any)[i] = this.deepFreeze(val);
       });
     } else if (obj_ instanceof Map) {
-      obj_.forEach((val, key) => {
-        obj_.set(this.deepFreeze(key), this.deepFreeze(val));
-      });
-    } else if (obj_ instanceof Set) {
-      const val = Array.from(obj_).map(this.deepFreeze);
+      const entries = Array.from(obj_, ([key, val]) => [
+        this.deepFreeze(key),
+        this.deepFreeze(val),
+      ]);
       obj_.clear();
-      val.forEach((val) => obj_.add(val));
+      entries.forEach(([key, val]) => obj_.set(key, val));
+    } else if (obj_ instanceof Set) {
+      const values = Array.from(obj_, (val) => this.deepFreeze(val));
+      obj_.clear();
+      values.forEach((val) => obj_.add(val));
     } else {
       Object.getOwnPropertyNames(obj_).forEach((prop) => {
         const value = (obj_ as any)[prop];
@@ -114,8 +115,18 @@ class Utils {
     return Object.freeze(obj_) as TDeepReadonly<T>;
   }
 
+  /**
+   * Returns only the piece-placement field of a FEN string.
+   * Accepts both "rnbqkbnr/.../RNBQKBNR" and full FENs such as
+   * "rnbqkbnr/.../RNBQKBNR w KQkq - 0 1" (e.g. the output of chess.js).
+   */
+  static getFenPlacement(fen: string) {
+    if (typeof fen !== "string") return "";
+    return fen.trim().split(/\s+/)[0] ?? "";
+  }
+
   static parseFen(fen: string) {
-    fen = fen.trim();
+    fen = this.getFenPlacement(fen);
 
     const isValidFen = this.validateFen(fen);
     if (!isValidFen.status) return {} as Record<TPiece, TNotation[]>;
@@ -179,7 +190,7 @@ class Utils {
   }
 
   static validateFen(fen: string) {
-    fen = fen.trim();
+    fen = this.getFenPlacement(fen);
     if (!/^(?:[pnbrqkPNBRQK1-8]+\/){7}[pnbrqkPNBRQK1-8]+$/.test(fen))
       return { status: false, error: "Invalid format or characters" };
 

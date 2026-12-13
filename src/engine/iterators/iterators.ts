@@ -1,4 +1,4 @@
-import { TBaseCtx } from "types";
+import { TBaseCtx } from "../../types";
 import { TBoardEventContext, TEvents } from "../../types/events";
 import { TPieceInternalRef } from "../../types/piece";
 import BoardRuntime from "../boardRuntime/boardRuntime";

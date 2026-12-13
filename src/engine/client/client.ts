@@ -7,7 +7,7 @@ import {
   TEventListenerEvents,
   TMoveResult,
   TMoveReturn,
-} from "types";
+} from "../../types";
 
 const runtimeMap = new WeakMap<Client, BoardRuntime>();
 
@@ -292,8 +292,7 @@ class Client {
 
     try {
       await runtime.resetEvents(false);
-      await runtime.updateBoardState(move, true);
-      return true;
+      return await runtime.updateBoardState(move, true);
     } finally {
       this.isMoving = false;
     }

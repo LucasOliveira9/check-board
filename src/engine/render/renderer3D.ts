@@ -1,8 +1,8 @@
-import LayerManager from "engine/layers/layerManager";
+import LayerManager from "../layers/layerManager";
 import { TPieceId, TPieceInternalRef } from "../../types/piece";
 import BoardRuntime from "../boardRuntime/boardRuntime";
 import { IRenderer } from "./interface";
-import { TCanvasLayer, TPipelineRender } from "types";
+import { TCanvasLayer, TPipelineRender } from "../../types";
 import PipelineRender from "./pipelineRender";
 
 class Renderer3D implements IRenderer {

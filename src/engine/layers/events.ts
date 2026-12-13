@@ -5,7 +5,7 @@ import {
   TDrawRegion,
   TEvents,
   TLazyReturn,
-} from "types";
+} from "../../types";
 import Utils from "../../utils/utils";
 
 class Events {

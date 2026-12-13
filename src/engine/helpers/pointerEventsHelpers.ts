@@ -1,8 +1,9 @@
+import { PIECE_LAYERS } from "../render/layerSets";
 import { TPieceId } from "../../types/piece";
 import { TSelected } from "../../types/board";
 import Utils from "../../utils/utils";
 import BoardRuntime from "../boardRuntime/boardRuntime";
-import { TCanvasLayer } from "types";
+import { TCanvasLayer } from "../../types";
 
 class PointerEventsHelpers {
   private triggerUp = true;
@@ -158,13 +159,7 @@ class PointerEventsHelpers {
         );
         this.boardRuntime.renderer.getLayerManager().addDraw("onPointerDrag");
         this.boardRuntime.renderer.pipelineRender.setNextEvent("onRender", [
-          {
-            board: false,
-            staticPieces: true,
-            overlay: true,
-            underlay: true,
-            dynamicPieces: true,
-          },
+          PIECE_LAYERS,
         ]);
       }
     }
@@ -216,13 +211,7 @@ class PointerEventsHelpers {
     } else this.boardRuntime.helpers.toggleSelected(true);
 
     this.boardRuntime.renderer.pipelineRender.setNextEvent("onRender", [
-      {
-        board: false,
-        staticPieces: true,
-        overlay: true,
-        underlay: true,
-        dynamicPieces: true,
-      },
+      PIECE_LAYERS,
     ]);
   }
 
@@ -240,13 +229,7 @@ class PointerEventsHelpers {
       true,
     ]);
     this.boardRuntime.renderer.pipelineRender.setNextEvent("onRender", [
-      {
-        board: false,
-        staticPieces: true,
-        overlay: true,
-        underlay: true,
-        dynamicPieces: true,
-      },
+      PIECE_LAYERS,
     ]);
   }
 

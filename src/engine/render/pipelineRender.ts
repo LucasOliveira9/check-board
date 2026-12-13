@@ -1,4 +1,4 @@
-import { TPipelineRender } from "types";
+import { TPipelineRender } from "../../types";
 import BoardRuntime from "../boardRuntime/boardRuntime";
 
 class PipelineRender {
@@ -84,9 +84,11 @@ class PipelineRender {
         }
 
         const method = this.boardRuntime.renderer.eventsRuntime[event];
-        if (!method || !args) continue;
-        await method(...args);
-        resolve?.();
+        try {
+          if (method && args) await method(...args);
+        } finally {
+          resolve?.();
+        }
       }
     } finally {
       if (this.destroyed) return;
