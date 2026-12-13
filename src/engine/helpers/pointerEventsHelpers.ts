@@ -5,12 +5,28 @@ import Utils from "../../utils/utils";
 import BoardRuntime from "../boardRuntime/boardRuntime";
 import { TCanvasLayer } from "../../types";
 
+/**
+ * Distance (in CSS px) the pointer must travel before a press becomes a drag.
+ * Fingers jitter more than a mouse, so touch gets a larger dead zone.
+ */
+const DRAG_THRESHOLD: Record<string, number> = {
+  mouse: 3,
+  pen: 4,
+  touch: 6,
+};
+
 class PointerEventsHelpers {
   private triggerUp = true;
   private pointerSession = 0;
   private activeSession: null | number = null;
 
   constructor(protected boardRuntime: BoardRuntime) {}
+
+  private setCursor(cursor: "default" | "grab" | "grabbing") {
+    this.boardRuntime.getCanvasLayers().setCanvasStyle("staticPieces", {
+      cursor,
+    });
+  }
 
   destroy() {
     for (const key of Object.getOwnPropertyNames(this)) {
@@ -19,7 +35,10 @@ class PointerEventsHelpers {
   }
 
   detectMove(e: React.PointerEvent<HTMLCanvasElement>) {
-    const { offsetX, offsetY } = Utils.getCanvasCoords(e);
+    const { offsetX, offsetY } = Utils.getCanvasCoords(
+      e,
+      this.boardRuntime.getSize(),
+    );
     const selected = this.boardRuntime.getSelected();
     const squareSize = this.boardRuntime.getSize() / 8,
       isBlackView = this.boardRuntime.getIsBlackView();
@@ -51,14 +70,17 @@ class PointerEventsHelpers {
   }
 
   handlePieceHover(e: React.PointerEvent<HTMLCanvasElement>) {
-    const { offsetX, offsetY } = Utils.getCanvasCoords(e);
+    const { offsetX, offsetY } = Utils.getCanvasCoords(
+      e,
+      this.boardRuntime.getSize(),
+    );
     const selected = this.boardRuntime.getSelected();
     const squareSize = this.boardRuntime.getSize() / 8;
 
     if (
       (selected && selected?.isDragging) ||
       this.boardRuntime.getIsMoving() ||
-      e.pressure > 0
+      e.buttons !== 0
     ) {
       return;
     }
@@ -70,10 +92,7 @@ class PointerEventsHelpers {
       this.boardRuntime.getIsBlackView(),
       this.boardRuntime.getInternalRefObj(),
     );
-    if (searchPiece)
-      this.boardRuntime.getCanvasLayers().setCanvasStyle("staticPieces", {
-        cursor: "grab",
-      });
+    this.setCursor(searchPiece ? "grab" : "default");
 
     if (selected && searchPiece?.id === selected?.id) {
       if (this.boardRuntime.getPieceHover() !== null)
@@ -90,9 +109,6 @@ class PointerEventsHelpers {
           "onPointerHover",
           [null],
         );
-      this.boardRuntime.getCanvasLayers().setCanvasStyle("staticPieces", {
-        cursor: "default",
-      });
       return;
     }
 
@@ -102,7 +118,10 @@ class PointerEventsHelpers {
   }
 
   handleGrab(e: React.PointerEvent<HTMLCanvasElement>) {
-    const { offsetX, offsetY } = Utils.getCanvasCoords(e);
+    const { offsetX, offsetY } = Utils.getCanvasCoords(
+      e,
+      this.boardRuntime.getSize(),
+    );
     const squareSize = this.boardRuntime.getSize() / 8;
     const selected = this.boardRuntime.getSelected();
     const session = this.activeSession;
@@ -111,8 +130,7 @@ class PointerEventsHelpers {
       session !== this.pointerSession ||
       selected === null ||
       selected.startX === null ||
-      selected?.startY === null ||
-      e.pressure <= 0 ||
+      selected.startY === null ||
       this.boardRuntime.getIsMoving()
     ) {
       return;
@@ -121,14 +139,21 @@ class PointerEventsHelpers {
     const dx = offsetX - selected.startX;
     const dy = offsetY - selected.startY;
 
-    if (Math.sqrt(dx * dx + dy * dy) > 3 /*&& !promotionRef.current.isProm*/) {
+    const threshold = DRAG_THRESHOLD[e.pointerType] ?? DRAG_THRESHOLD.mouse;
+    if (selected.isDragging || Math.hypot(dx, dy) > threshold) {
       if (selected.id) {
         const piece = this.boardRuntime.getInternalRefVal(selected.id);
         const half = squareSize / 2;
-        if (piece && !selected.isDragging) {
+        const size = this.boardRuntime.getSize();
+        const clamp = (v: number) =>
+          Math.max(0, Math.min(v - half, size - squareSize));
+        if (!piece) return;
+
+        if (!selected.isDragging) {
           selected.isDragging = true;
-          piece.x = offsetX - half;
-          piece.y = offsetY - half;
+          piece.x = clamp(offsetX);
+          piece.y = clamp(offsetY);
+          this.setCursor("grabbing");
           this.boardRuntime.renderer
             .getLayerManager()
             .addDraw("onPointerDragStart");
@@ -146,17 +171,8 @@ class PointerEventsHelpers {
           return;
         }
 
-        const clampX = offsetX - half;
-        const clampY = offsetY - half;
-
-        piece.x = Math.max(
-          0,
-          Math.min(clampX, this.boardRuntime.getSize() - squareSize),
-        );
-        piece.y = Math.max(
-          0,
-          Math.min(clampY, this.boardRuntime.getSize() - squareSize),
-        );
+        piece.x = clamp(offsetX);
+        piece.y = clamp(offsetY);
         this.boardRuntime.renderer.getLayerManager().addDraw("onPointerDrag");
         this.boardRuntime.renderer.pipelineRender.setNextEvent("onRender", [
           PIECE_LAYERS,
@@ -169,18 +185,20 @@ class PointerEventsHelpers {
     ++this.pointerSession;
     this.activeSession = null;
     if (this.boardRuntime.getIsMoving()) return;
-    const { offsetX, offsetY } = Utils.getCanvasCoords(e);
+    const { offsetX, offsetY } = Utils.getCanvasCoords(
+      e,
+      this.boardRuntime.getSize(),
+    );
     const size = this.boardRuntime.getSize();
     const selected = this.boardRuntime.getSelected();
 
     if (offsetX < 0 || offsetY < 0 || offsetX >= size || offsetY >= size) {
-      this.handlePointerLeave(e);
+      // Released outside the board: put a dragged piece back.
+      this.cancelPress();
       return;
     }
 
-    this.boardRuntime.getCanvasLayers().setCanvasStyle("staticPieces", {
-      cursor: "default",
-    });
+    this.setCursor("default");
 
     this.boardRuntime.renderer.pipelineRender.setNextEvent("onPointerHover", [
       null,
@@ -215,15 +233,25 @@ class PointerEventsHelpers {
     ]);
   }
 
-  handlePointerLeave(e: React.PointerEvent<HTMLCanvasElement>) {
+  /** Mouse left the board while no button was held. */
+  handlePointerLeave() {
+    this.cancelPress();
+  }
+
+  /**
+   * Aborts the current press: a dragged piece goes back to its square and
+   * hover is cleared. Used for leave, pointercancel and drops off the board.
+   */
+  cancelPress() {
+    ++this.pointerSession;
+    this.activeSession = null;
+    this.triggerUp = true;
     const selected = this.boardRuntime.getSelected();
     const secondClick = selected && selected.secondClick ? false : true;
     this.endDrag(-1, -1, false, true);
     this.boardRuntime.helpers.toggleSelected(secondClick);
 
-    this.boardRuntime.getCanvasLayers().setCanvasStyle("staticPieces", {
-      cursor: "default",
-    });
+    this.setCursor("default");
     this.boardRuntime.renderer.pipelineRender.setNextEvent("onPointerHover", [
       null,
       true,
@@ -234,11 +262,13 @@ class PointerEventsHelpers {
   }
 
   startPress(e: React.PointerEvent<HTMLCanvasElement>) {
-    const { offsetX, offsetY } = Utils.getCanvasCoords(e);
+    const { offsetX, offsetY } = Utils.getCanvasCoords(
+      e,
+      this.boardRuntime.getSize(),
+    );
     const squareSize = this.boardRuntime.getSize() / 8;
     const selected = this.boardRuntime.getSelected();
 
-    if (offsetX === null || offsetY === null) return;
     this.activeSession = this.pointerSession;
     const square = Utils.coordsToSquare(
       offsetX,

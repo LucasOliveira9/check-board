@@ -41,6 +41,26 @@ const Board: React.FC<TBoard> = ({
     [boardRuntime],
   );
 
+  const handlePointerCancel = useCallback(
+    (e: React.PointerEvent<HTMLCanvasElement>) => {
+      boardRuntime.current?.boardEvents.onPointerCancel(e);
+    },
+    [boardRuntime],
+  );
+
+  const handleLostPointerCapture = useCallback(
+    (e: React.PointerEvent<HTMLCanvasElement>) => {
+      boardRuntime.current?.boardEvents.onLostPointerCapture(e);
+    },
+    [boardRuntime],
+  );
+
+  // A long press on touch screens would otherwise open the context menu.
+  const preventContextMenu = useCallback(
+    (e: React.MouseEvent<HTMLCanvasElement>) => e.preventDefault(),
+    [],
+  );
+
   useEffect(() => {
     onMount.current = (runtime) => {
       runtime.setOnResize((size) => {
@@ -84,11 +104,19 @@ const Board: React.FC<TBoard> = ({
           left: 0,
           background: "transparent",
           zIndex: 2,
+          touchAction: "none",
+          userSelect: "none",
+          WebkitUserSelect: "none",
+          WebkitTouchCallout: "none",
+          WebkitTapHighlightColor: "transparent",
         }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerLeave={handlePointerLeave}
+        onPointerCancel={handlePointerCancel}
+        onLostPointerCapture={handleLostPointerCapture}
+        onContextMenu={preventContextMenu}
       />
       <canvas
         ref={overlayRef}

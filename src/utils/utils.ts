@@ -70,13 +70,29 @@ class Utils {
     };
   }
 
-  static getCanvasCoords = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const rect = (e.target as HTMLCanvasElement).getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+  /**
+   * Pointer position in board units (0..size), measured from the canvas'
+   * content box. The scale factor keeps the result exact when the board is
+   * resized by CSS (transforms, zoom, width: 100%) instead of drawn at `size`.
+   */
+  static getCanvasCoords(
+    e: React.PointerEvent<HTMLCanvasElement>,
+    size?: number,
+  ) {
+    const canvas = e.currentTarget;
+    const rect = canvas.getBoundingClientRect();
+    const borderX = canvas.clientLeft,
+      borderY = canvas.clientTop;
+    const width = rect.width - borderX * 2;
+    const height = rect.height - borderY * 2;
+    const scaleX = size && width > 0 ? size / width : 1;
+    const scaleY = size && height > 0 ? size / height : 1;
 
-    return { offsetX: x, offsetY: y };
-  };
+    return {
+      offsetX: (e.clientX - rect.left - borderX) * scaleX,
+      offsetY: (e.clientY - rect.top - borderY) * scaleY,
+    };
+  }
 
   static async asyncHandler(
     fun: (arg: (value: void | PromiseLike<void>) => void) => void
